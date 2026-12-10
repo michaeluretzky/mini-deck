@@ -229,7 +229,7 @@ struct NowPlayingColumn: View {
                         .accessibilityHidden(true)
                     Text(deck.track.title)
                         .font(.system(size: compact ? 14 : 17, weight: .bold))
-                        .lineLimit(2)
+                        .lineLimit(nil)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .help(deck.track.title)
@@ -248,7 +248,7 @@ struct NowPlayingColumn: View {
                         .frame(width: 16 * scale).accessibilityHidden(true)
                     Text(deck.track.artist)
                         .foregroundStyle(Color.white.opacity(0.86))
-                        .lineLimit(2)
+                        .lineLimit(nil)
                         .fixedSize(horizontal: false, vertical: true)
                         .help(deck.track.artist)
                 }
@@ -258,7 +258,7 @@ struct NowPlayingColumn: View {
                         .frame(width: 16 * scale).accessibilityHidden(true)
                     Text(deck.track.album)
                         .foregroundStyle(Color.white.opacity(0.72))
-                        .lineLimit(2)
+                        .lineLimit(nil)
                         .fixedSize(horizontal: false, vertical: true)
                         .help(deck.track.album)
                 }

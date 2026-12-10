@@ -201,6 +201,7 @@ struct WindowChecks {
                 ("widget-full-night", "night", "Night Drive (Sample)", "The Sample Band", false, .found(SongLyrics(kind: .synced, lines: lines))),
                 ("widget-full-missing", "forest", "A Much Longer Sample Song Title That Wraps", "Sample Artist, Guest", false, .missing),
                 ("widget-compact", "night", "Night Drive (Sample)", "The Sample Band", true, .idle),
+                ("widget-compact-long", "forest", "A Much Longer Sample Song Title That Wraps (Extended Mix)", "Sample Artist, Guest Singer and Friends", true, .idle),
             ]
             for (file, art, title, artist, compact, words) in shots {
                 hub.prefs.compactView = compact
