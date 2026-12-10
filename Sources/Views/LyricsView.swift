@@ -12,6 +12,7 @@ struct LyricsPanel: View {
     static let bodyHeight: CGFloat = 104
     /// Shows a line a moment early, so it is on screen as it is sung.
     static let lead: Double = 0.3
+    @Environment(\.stillRender) private var still
 
     var body: some View {
         let sw = deck.swatch
@@ -60,6 +61,11 @@ struct LyricsPanel: View {
                 Quiet(text: "Instrumental")
             case .plain:
                 LyricLines(lines: words.lines, current: nil, swatch: sw, seek: nil)
+            case .synced where still:
+                LyricLines(lines: words.lines,
+                           current: words.lineIndex(at: deck.elapsed(at: .now) + Self.lead),
+                           swatch: sw,
+                           seek: { _ in })
             case .synced:
                 TimelineView(.periodic(from: .now, by: EnergyPolicy.progressStep(deck.energyContext))) { context in
                     LyricLines(lines: words.lines,
@@ -78,8 +84,28 @@ struct LyricLines: View {
     let current: Int?
     let swatch: Swatch
     let seek: ((Double) -> Void)?
+    @Environment(\.stillRender) private var still
 
     var body: some View {
+        if still { stillLines } else { liveLines }
+    }
+
+    /// Image snapshots cannot draw scroll views, so stills show the lines near the current one.
+    private var stillLines: some View {
+        let at = current ?? 0
+        let from = max(0, at - 1)
+        let upTo = min(lines.count, from + 5)
+        return VStack(alignment: .leading, spacing: 5) {
+            ForEach(lines[from..<upTo]) { line in row(line) }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: LyricsPanel.bodyHeight, alignment: .top)
+        .clipped()
+    }
+
+    private var liveLines: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 5) {
