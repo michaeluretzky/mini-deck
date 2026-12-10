@@ -115,7 +115,8 @@ enum Palette {
         let ranked = groups.sorted { score($0) > score($1) }
         let top = ranked[0]
         // Prefer a second accent with a visibly different hue so the gradients read as two colors.
-        let others = ranked.dropFirst().filter { $0.members >= top.members / 5 && $0.center.distance2(top.center) > 0.02 }
+        let floor = max(2, colorful.count * 3 / 100, top.members / 10)
+        let others = ranked.dropFirst().filter { $0.members >= floor && $0.center.distance2(top.center) > 0.02 }
         let second = (others.first { hueGap($0.center, top.center) > 0.06 } ?? others.first)?.center ?? top.center
         // A gray or black base takes a hint of the accent's hue so the card is not flat gray.
         var base = whole
