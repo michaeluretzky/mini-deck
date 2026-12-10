@@ -31,6 +31,7 @@ final class Deck {
     private(set) var notes: NotesState = .idle
     private(set) var songNote: String?
     private(set) var audience: ArtistAudience?
+    private(set) var lyrics: LyricsState = .idle
     private(set) var hud: HUDMessage?
     private(set) var volume: Double = 50
     private(set) var anchorPosition: Double = 0
@@ -47,6 +48,12 @@ final class Deck {
     @ObservationIgnored private var songTask: Task<Void, Never>?
     @ObservationIgnored private var albumKey = ""
     @ObservationIgnored private var songKey = ""
+    @ObservationIgnored private var lyricsTask: Task<Void, Never>?
+    @ObservationIgnored private var lyricsKey = ""
+    /// Lyrics are looked up only while the lyrics panel is turned on.
+    @ObservationIgnored var lyricsWanted = true {
+        didSet { if lyricsWanted && !oldValue { lookUpLyrics(track) } }
+    }
     @ObservationIgnored private var coverKey = ""
     @ObservationIgnored private var decoding = false
     @ObservationIgnored private var coverURL: URL?
@@ -62,11 +69,17 @@ final class Deck {
     }
 
 #if MINIDECK_WINDOW_TESTS
+    /// Sample lyrics for layout previews only.
+    func previewLyrics(_ value: LyricsState) { lyrics = value }
+
     /// Sample state for layout previews only.
     func preview(_ snap: Snapshot, cover: NSImage?) {
         track = snap
         appOpen = true
         self.cover = cover
+        if let image = cover?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            swatch = Palette.swatch(for: image)
+        }
         anchorPosition = snap.position
         anchorDate = Date()
     }
@@ -209,6 +222,7 @@ final class Deck {
         updateCover(snap)
         updateFacts(snap)
         lookUp(snap)
+        lookUpLyrics(snap)
         onTick?(snap)
         if newTrack && !snap.title.isEmpty { onNewTrack?(snap) }
     }
@@ -270,6 +284,31 @@ final class Deck {
                 self.songNote = note
             }
         }
+    }
+
+    // MARK: Lyrics
+
+    private func lookUpLyrics(_ s: Snapshot) {
+        guard lyricsWanted, !s.title.isEmpty else { return }
+        let key = LyricsService.key(title: s.title, artist: s.artist)
+        guard key != lyricsKey else { return }
+        // Spotify can report a zero length for a moment at a track change; wait for the real one.
+        guard s.length > 0 else { return }
+        lyricsKey = key
+        lyrics = .loading
+        lyricsTask?.cancel()
+        let (title, artist, album, length) = (s.title, s.artist, s.album, s.length)
+        lyricsTask = Task { [weak self] in
+            let found = await LyricsService.shared.lyrics(title: title, artist: artist, album: album, length: length)
+            guard let self, !Task.isCancelled, self.lyricsKey == key else { return }
+            self.lyrics = found.map { .found($0) } ?? .missing
+        }
+    }
+
+    /// Jumps playback to a lyric line.
+    func seek(to seconds: Double) {
+        guard track.length > 0 else { return }
+        seek(fraction: seconds / track.length)
     }
 
     // MARK: Cover

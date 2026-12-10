@@ -50,19 +50,40 @@ extension RGB {
         return RGB(h: c.h, s: s, v: 0.16)
     }
 
+    /// Same hue, pale enough for resting icons and small text.
+    var pale: RGB {
+        let c = hsv
+        return RGB(h: c.h, s: min(0.3, c.s * 0.45), v: 0.97)
+    }
+
+    /// Relative brightness as the eye sees it (sRGB, 0...1).
+    var luminance: Double {
+        func lin(_ x: Double) -> Double { x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+    }
+
     var color: Color { Color(.sRGB, red: r, green: g, blue: b) }
 }
 
-/// Three colors taken from the cover: two accents and a deep base.
+/// Colors taken from the cover: two accents, a deep base from the cover's main color,
+/// a pale tint for resting icons and text, and a readable color for the play symbol.
 struct Swatch: Equatable {
     var lead: Color
     var echo: Color
     var ground: Color
+    var soft: Color = .white
+    var glyph: Color = .black
 
     static let fallback = Swatch.make(primary: RGB(r: 0.16, g: 0.72, b: 0.62), secondary: RGB(r: 0.32, g: 0.45, b: 0.86))
 
-    static func make(primary: RGB, secondary: RGB) -> Swatch {
-        Swatch(lead: primary.glowing.color, echo: secondary.glowing.color, ground: primary.shadowed.color)
+    static func make(primary: RGB, secondary: RGB, base: RGB? = nil) -> Swatch {
+        let lead = primary.glowing, echo = secondary.glowing
+        let deep = (base ?? primary).shadowed
+        // The play symbol sits on the lead-to-echo fill; pick whichever of dark or white reads better.
+        let fill = (lead.luminance + echo.luminance) / 2
+        let dark = RGB(h: deep.hsv.h, s: deep.hsv.s, v: 0.1)
+        let glyph = (fill + 0.05) / (dark.luminance + 0.05) >= 1.05 / (fill + 0.05) ? dark : RGB(r: 1, g: 1, b: 1)
+        return Swatch(lead: lead.color, echo: echo.color, ground: deep.color, soft: lead.pale.color, glyph: glyph.color)
     }
 }
 
@@ -83,18 +104,32 @@ enum Palette {
             pixels.append(RGB(r: Double(bytes[i * 4]) / 255, g: Double(bytes[i * 4 + 1]) / 255, b: Double(bytes[i * 4 + 2]) / 255))
         }
         let colorful = pixels.filter { let c = $0.hsv; return c.s > 0.25 && c.v > 0.2 }
+        // The card's base follows the color that covers most of the art, so the whole card matches it.
+        let whole = cluster(pixels, k: 5, rounds: 8).max { $0.members < $1.members }?.center ?? mean(pixels)
         // Mostly black-and-white covers get a soft neutral tint instead of a random speck of color.
         guard colorful.count >= max(3, pixels.count / 20) else {
             let avg = mean(pixels)
-            return .make(primary: avg, secondary: avg)
+            return .make(primary: avg, secondary: avg, base: whole)
         }
         let groups = cluster(colorful, k: 4, rounds: 8)
         let ranked = groups.sorted { score($0) > score($1) }
         let top = ranked[0]
-        let second = ranked.dropFirst().first {
-            $0.members >= top.members / 4 && $0.center.distance2(top.center) > 0.02
-        }?.center ?? top.center
-        return .make(primary: top.center, secondary: second)
+        // Prefer a second accent with a visibly different hue so the gradients read as two colors.
+        let floor = max(2, colorful.count * 3 / 100, top.members / 10)
+        let others = ranked.dropFirst().filter { $0.members >= floor && $0.center.distance2(top.center) > 0.02 }
+        let second = (others.first { hueGap($0.center, top.center) > 0.06 } ?? others.first)?.center ?? top.center
+        // A gray or black base takes a hint of the accent's hue so the card is not flat gray.
+        var base = whole
+        if base.hsv.s < 0.12 {
+            let t = top.center.hsv
+            base = RGB(h: t.h, s: max(base.hsv.s, 0.35), v: max(base.hsv.v, 0.3))
+        }
+        return .make(primary: top.center, secondary: second, base: base)
+    }
+
+    static func hueGap(_ a: RGB, _ b: RGB) -> Double {
+        let d = abs(a.hsv.h - b.hsv.h)
+        return min(d, 1 - d)
     }
 
     private static func score(_ g: (center: RGB, members: Int)) -> Double {

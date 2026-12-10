@@ -164,6 +164,77 @@ struct WindowChecks {
             }
             try png.write(to: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
         }
+        // Widget preview: the real full-size and compact cards with lyrics, sample songs and made-up covers.
+        if let index = CommandLine.arguments.firstIndex(of: "--widget-preview"), index + 1 < CommandLine.arguments.count {
+            let folder = URL(fileURLWithPath: CommandLine.arguments[index + 1])
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            store.set(true, forKey: PrefKey.loginSeeded)
+            let hub = Hub.shared
+            if let icon = NSImage(contentsOfFile: "Assets/SpotifyIcon.png") {
+                icon.setName("SpotifyIcon")
+            }
+            func cover(_ name: String) -> NSImage {
+                NSImage(size: NSSize(width: 168, height: 168), flipped: false) { rect in
+                    switch name {
+                    case "night":
+                        NSColor(red: 0.08, green: 0.12, blue: 0.3, alpha: 1).setFill(); rect.fill()
+                        NSColor(red: 0.98, green: 0.8, blue: 0.25, alpha: 1).setFill()
+                        NSBezierPath(ovalIn: NSRect(x: 60, y: 70, width: 50, height: 50)).fill()
+                        NSColor(red: 0.2, green: 0.3, blue: 0.6, alpha: 1).setFill()
+                        NSRect(x: 0, y: 0, width: 168, height: 50).fill()
+                    case "forest":
+                        NSGradient(colors: [NSColor(red: 0.1, green: 0.35, blue: 0.2, alpha: 1),
+                                            NSColor(red: 0.55, green: 0.75, blue: 0.35, alpha: 1)])?.draw(in: rect, angle: 90)
+                    default:
+                        NSGradient(colors: [NSColor(red: 0.95, green: 0.55, blue: 0.3, alpha: 1),
+                                            NSColor(red: 0.45, green: 0.25, blue: 0.7, alpha: 1)])?.draw(in: rect, angle: -60)
+                    }
+                    return true
+                }
+            }
+            let sample = ["Streetlights blink along the avenue", "We keep the windows rolled down low", "",
+                          "Every song is ours tonight", "Hold the line until the morning glow",
+                          "Turn it up and let it go", "Turn it up and let it go"]
+            let lines = sample.enumerated().map { LyricLine(id: $0.offset, time: 20 + Double($0.offset) * 4, text: $0.element) }
+            let shots: [(String, String, String, String, Bool, LyricsState)] = [
+                ("widget-full", "sunset", "Sample Song Title", "Sample Artist", false, .found(SongLyrics(kind: .synced, lines: lines))),
+                ("widget-full-night", "night", "Night Drive (Sample)", "The Sample Band", false, .found(SongLyrics(kind: .synced, lines: lines))),
+                ("widget-full-missing", "forest", "A Much Longer Sample Song Title That Wraps", "Sample Artist, Guest", false, .missing),
+                ("widget-compact", "night", "Night Drive (Sample)", "The Sample Band", true, .idle),
+                ("widget-compact-long", "forest", "A Much Longer Sample Song Title That Wraps (Extended Mix)", "Sample Artist, Guest Singer and Friends", true, .idle),
+            ]
+            for (file, art, title, artist, compact, words) in shots {
+                hub.prefs.compactView = compact
+                hub.cardSizing.reset(compact: compact)
+                hub.deck.preview(Snapshot(source: .spotify, state: .playing, title: title, artist: artist,
+                                          album: "Sample Album", trackID: "spotify:track:sample", position: 29.5, length: 212,
+                                          shuffle: true), cover: cover(art))
+                hub.deck.previewLyrics(words)
+                func card() -> some View {
+                    DeckCard(hub: hub, deck: hub.deck, pointer: hub.pointer, spectrum: hub.spectrum, stage: hub.stage, prefs: hub.prefs)
+                        .fixedSize()
+                        .padding(10)
+                        .background(LinearGradient(colors: [Color(red: 0.2, green: 0.3, blue: 0.5), Color(red: 0.5, green: 0.35, blue: 0.45)],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .environment(\.stillRender, true)
+                        .environment(\.colorScheme, .dark)
+                }
+                // The first pass measures the rows; the second draws with the measured cover size.
+                for pass in 0..<2 {
+                    let renderer = ImageRenderer(content: card())
+                    renderer.scale = 2
+                    guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+                          let bitmap = NSBitmapImageRep(data: tiff),
+                          let png = bitmap.representation(using: .png, properties: [:]) else {
+                        fatalError("Widget preview rendering failed")
+                    }
+                    if pass == 1 { try png.write(to: folder.appendingPathComponent(file + ".png")) }
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+                }
+            }
+            print("Widget previews written to \(folder.path)")
+            return
+        }
         // Notch preview: closed and open, on a 13-inch MacBook Air sized notch, with sample data.
         if let index = CommandLine.arguments.firstIndex(of: "--notch-preview"), index + 1 < CommandLine.arguments.count {
             let deck = Deck()

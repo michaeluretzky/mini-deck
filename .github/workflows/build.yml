@@ -51,6 +51,17 @@ jobs:
             Sources/*/*.swift Tests/WindowChecks.swift -o "$RUNNER_TEMP/MiniDeckWindowTests"
           "$RUNNER_TEMP/MiniDeckWindowTests"
 
+      - name: Render widget previews
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/MiniDeckWindowTests" --widget-preview "$RUNNER_TEMP/previews"
+
+      - name: Upload widget previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: widget-previews
+          path: ${{ runner.temp }}/previews
+
       - name: Build the release zip
         run: zsh make-release.zsh
 
