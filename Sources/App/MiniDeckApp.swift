@@ -68,7 +68,7 @@ final class Hub {
         started = true
         log.enabled = prefs.countPlays
         deck.choice = prefs.choice
-        deck.lyricsWanted = prefs.showLyrics
+        deck.lyricsWanted = prefs.showLyrics && prefs.lyricsOpen
         deck.onTick = { [weak self] snap in
             guard let self else { return }
             self.log.tick(snap, gap: EnergyPolicy.listenGap(forInterval: self.deck.pollSeconds))
@@ -230,7 +230,14 @@ final class Hub {
     func setLyrics(_ on: Bool) {
         guard prefs.showLyrics != on else { return }
         prefs.showLyrics = on
-        deck.lyricsWanted = on
+        deck.lyricsWanted = on && prefs.lyricsOpen
+    }
+
+    /// Opens or closes the lyrics drop-down. Lyrics are only looked up while it is open.
+    func setLyricsOpen(_ open: Bool) {
+        guard prefs.lyricsOpen != open else { return }
+        withAnimation(.easeInOut(duration: 0.22)) { prefs.lyricsOpen = open }
+        deck.lyricsWanted = prefs.showLyrics && open
     }
 
     func showHistory(source: HistorySource? = nil) {
@@ -396,6 +403,7 @@ enum PrefKey {
     static let exportRequested = "minideck.exportRequested"
     static let hotKeys = "minideck.hotKeys"
     static let showLyrics = "minideck.showLyrics"
+    static let lyricsOpen = "minideck.lyricsOpen"
 }
 
 @MainActor @Observable
@@ -431,6 +439,10 @@ final class Prefs {
     var showLyrics: Bool {
         didSet { UserDefaults.standard.set(showLyrics, forKey: PrefKey.showLyrics) }
     }
+    /// Whether the lyrics drop-down is open. It starts closed.
+    var lyricsOpen: Bool {
+        didSet { UserDefaults.standard.set(lyricsOpen, forKey: PrefKey.lyricsOpen) }
+    }
     private(set) var openAtLogin: Bool
 
     init() {
@@ -445,6 +457,7 @@ final class Prefs {
         exportRequested = store.bool(forKey: PrefKey.exportRequested)
         hotKeys = store.object(forKey: PrefKey.hotKeys) as? Bool ?? true
         showLyrics = store.object(forKey: PrefKey.showLyrics) as? Bool ?? true
+        lyricsOpen = store.bool(forKey: PrefKey.lyricsOpen)
         openAtLogin = SMAppService.mainApp.status == .enabled
         if !store.bool(forKey: PrefKey.loginSeeded) {
             store.set(true, forKey: PrefKey.loginSeeded)

@@ -201,10 +201,12 @@ struct WindowChecks {
                 ("widget-full-night", "night", "Night Drive (Sample)", "The Sample Band", false, .found(SongLyrics(kind: .synced, lines: lines))),
                 ("widget-full-missing", "forest", "A Much Longer Sample Song Title That Wraps", "Sample Artist, Guest", false, .missing),
                 ("widget-compact", "night", "Night Drive (Sample)", "The Sample Band", true, .idle),
+                ("widget-full-closed", "sunset", "Sample Song Title", "Sample Artist", false, .found(SongLyrics(kind: .synced, lines: lines))),
                 ("widget-compact-long", "forest", "A Much Longer Sample Song Title That Wraps (Extended Mix)", "Sample Artist, Guest Singer and Friends", true, .idle),
             ]
             for (file, art, title, artist, compact, words) in shots {
                 hub.prefs.compactView = compact
+                hub.prefs.lyricsOpen = file != "widget-full-closed"
                 hub.cardSizing.reset(compact: compact)
                 hub.deck.preview(Snapshot(source: .spotify, state: .playing, title: title, artist: artist,
                                           album: "Sample Album", trackID: "spotify:track:sample", position: 29.5, length: 212,
