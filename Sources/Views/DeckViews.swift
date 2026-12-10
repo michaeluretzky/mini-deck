@@ -92,7 +92,8 @@ struct DeckCard: View {
                 Color.clear.onChange(of: g.size.height, initial: true) { _, height in hub.cardSizing.playerHeight = height }
             })
             if !prefs.compactView && prefs.showLyrics && deck.hasTrack {
-                LyricsPanel(deck: deck, pointer: pointer)
+                LyricsPanel(deck: deck, pointer: pointer, open: prefs.lyricsOpen,
+                            toggle: { hub.setLyricsOpen(!prefs.lyricsOpen) })
                     .background(GeometryReader { g in
                         Color.clear.onChange(of: g.size.height, initial: true) { _, height in
                             if abs(hub.cardSizing.lyricsHeight - height) > 0.5 { hub.cardSizing.lyricsHeight = height }
