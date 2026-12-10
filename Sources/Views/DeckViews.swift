@@ -77,9 +77,8 @@ struct DeckCard: View {
                     })
                     Spacer(minLength: 0)
                     if deck.hasTrack {
-                        // Centered under the playback buttons, with equal space on both sides.
-                        Scrubber(deck: deck, pointer: pointer, scale: compact ? 2.0 / 3.0 : 1)
-                            .padding(.horizontal, NowPlayingColumn.textInset(compact: compact))
+                        // Spans the whole column beside the cover, never under the cover itself.
+                        Scrubber(deck: deck, pointer: pointer, scale: compact ? 0.8 : 1)
                             .background(GeometryReader { g in
                                 Color.clear.onChange(of: g.size.height, initial: true) { _, height in
                                     if abs(hub.cardSizing.scrubHeight - height) > 0.5 { hub.cardSizing.scrubHeight = height }
@@ -92,11 +91,21 @@ struct DeckCard: View {
             .background(GeometryReader { g in
                 Color.clear.onChange(of: g.size.height, initial: true) { _, height in hub.cardSizing.playerHeight = height }
             })
+            if !prefs.compactView && prefs.showLyrics && deck.hasTrack {
+                LyricsPanel(deck: deck, pointer: pointer)
+                    .background(GeometryReader { g in
+                        Color.clear.onChange(of: g.size.height, initial: true) { _, height in
+                            if abs(hub.cardSizing.lyricsHeight - height) > 0.5 { hub.cardSizing.lyricsHeight = height }
+                        }
+                    })
+                    .onDisappear { hub.cardSizing.lyricsHeight = 0 }
+            }
             if pointer.drawerOpen && deck.hasTrack {
                 Capsule()
                     .fill(LinearGradient(colors: [sw.lead.opacity(0.45), sw.echo.opacity(0.1)], startPoint: .leading, endPoint: .trailing))
                     .frame(height: 1)
                 BoundedDrawer(limit: max(60, stage.maxPanelHeight - hub.cardSizing.playerHeight - 2 * Metrics.halo
+                                         - (hub.cardSizing.lyricsHeight > 0 ? hub.cardSizing.lyricsHeight + 12 : 0)
                                          - (prefs.compactView ? 37 : 49)), sizing: hub.cardSizing) {
                     if prefs.compactView {
                         CompactInfoDrawer(deck: deck, account: hub.account)
@@ -214,12 +223,12 @@ struct NowPlayingColumn: View {
                 HStack(alignment: .top, spacing: 8 * scale) {
                     HStack(alignment: .firstTextBaseline, spacing: 8 * scale) {
                     Image(systemName: "music.note")
-                        .font(.system(size: 13 * scale, weight: .semibold))
+                        .font(.system(size: (compact ? 12 : 15), weight: .semibold))
                         .foregroundStyle(deck.swatch.lead)
                         .frame(width: 16 * scale)
                         .accessibilityHidden(true)
                     Text(deck.track.title)
-                        .font(.system(size: compact ? 12.5 : 15, weight: .bold))
+                        .font(.system(size: compact ? 14 : 17, weight: .bold))
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -235,21 +244,25 @@ struct NowPlayingColumn: View {
                     ServiceBadge(deck: deck, size: max(16, 22 * scale))
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8 * scale) {
-                    Image(systemName: "person.fill").frame(width: 16 * scale).accessibilityHidden(true)
+                    Image(systemName: "person.fill").foregroundStyle(deck.swatch.echo)
+                        .frame(width: 16 * scale).accessibilityHidden(true)
                     Text(deck.track.artist)
+                        .foregroundStyle(Color.white.opacity(0.86))
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                         .help(deck.track.artist)
                 }
-                .font(.system(size: compact ? 10.5 : 12.5, weight: .medium)).foregroundStyle(.secondary)
+                .font(.system(size: compact ? 12 : 14.5, weight: .semibold))
                 HStack(alignment: .firstTextBaseline, spacing: 8 * scale) {
-                    Image(systemName: "opticaldisc").frame(width: 16 * scale).accessibilityHidden(true)
+                    Image(systemName: "opticaldisc").foregroundStyle(deck.swatch.echo)
+                        .frame(width: 16 * scale).accessibilityHidden(true)
                     Text(deck.track.album)
+                        .foregroundStyle(Color.white.opacity(0.72))
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                         .help(deck.track.album)
                 }
-                .font(.system(size: compact ? 10 : 11.5)).foregroundStyle(.secondary)
+                .font(.system(size: compact ? 11.5 : 13.5, weight: .medium))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, 6 * scale)
@@ -353,6 +366,8 @@ struct Pad: View {
     var lit: Bool?
     let tip: String
     let tint: Color
+    /// Resting glyph color: a pale shade of the cover's accent.
+    var rest: Color = .primary
     let pointer: Pointer
     let act: () -> Void
     var scale: CGFloat = 1
@@ -365,7 +380,7 @@ struct Pad: View {
         Button(action: act) {
             Image(systemName: symbol)
                 .font(.system(size: size * scale, weight: .semibold))
-                .foregroundStyle(lit == true ? tint : Color.primary)
+                .foregroundStyle(lit == true || hot ? tint : rest)
                 .opacity(lit == false ? (hot ? 0.75 : 0.4) : (hot ? 1 : 0.8))
                 .frame(width: 30 * scale, height: 28 * scale)
                 .contentShape(.rect)
@@ -382,8 +397,7 @@ struct Pad: View {
 
 struct PlayDisc: View {
     let playing: Bool
-    let fill: Color
-    let glyph: Color
+    let swatch: Swatch
     let pointer: Pointer
     let act: () -> Void
     var scale: CGFloat = 1
@@ -393,10 +407,13 @@ struct PlayDisc: View {
         Button(action: act) {
             Image(systemName: playing ? "pause.fill" : "play.fill")
                 .font(.system(size: 14 * scale, weight: .heavy))
-                .foregroundStyle(glyph)
+                .foregroundStyle(swatch.glyph)
                 .offset(x: playing ? 0 : 1)
                 .frame(width: 36 * scale, height: 36 * scale)
-                .background(Circle().fill(fill))
+                .background(Circle().fill(LinearGradient(colors: [swatch.lead, swatch.echo],
+                                                         startPoint: .topLeading, endPoint: .bottomTrailing)))
+                .overlay(Circle().strokeBorder(Color.white.opacity(hot ? 0.35 : 0.18), lineWidth: 1))
+                .shadow(color: swatch.lead.opacity(hot ? 0.55 : 0.35), radius: hot ? 7 : 5)
                 .contentShape(Circle())
         }
         .buttonStyle(Squish())
@@ -415,16 +432,17 @@ struct Transport: View {
 
     var body: some View {
         let tint = deck.swatch.lead
+        let rest = deck.swatch.soft
         HStack(spacing: 8 * scale) {
             Pad(symbol: "shuffle", size: 12, lit: deck.track.shuffle,
-                tip: deck.track.shuffle ? "Turn shuffle off" : "Turn shuffle on", tint: tint, pointer: pointer, act: deck.toggleShuffle, scale: scale,
-                name: "Shuffle")
-            Pad(symbol: "backward.end.fill", tip: "Previous track", tint: tint, pointer: pointer, act: deck.skipBack, scale: scale)
-            PlayDisc(playing: deck.isPlaying, fill: tint, glyph: deck.swatch.ground, pointer: pointer, act: deck.togglePlay, scale: scale)
-            Pad(symbol: "forward.end.fill", tip: "Next track", tint: tint, pointer: pointer, act: deck.skipForward, scale: scale)
+                tip: deck.track.shuffle ? "Turn shuffle off" : "Turn shuffle on", tint: tint, rest: rest, pointer: pointer,
+                act: deck.toggleShuffle, scale: scale, name: "Shuffle")
+            Pad(symbol: "backward.end.fill", tip: "Previous track", tint: tint, rest: rest, pointer: pointer, act: deck.skipBack, scale: scale)
+            PlayDisc(playing: deck.isPlaying, swatch: deck.swatch, pointer: pointer, act: deck.togglePlay, scale: scale)
+            Pad(symbol: "forward.end.fill", tip: "Next track", tint: tint, rest: rest, pointer: pointer, act: deck.skipForward, scale: scale)
             Pad(symbol: "repeat", size: 12, lit: deck.track.loop,
-                tip: deck.track.loop ? "Turn repeat off" : "Turn repeat on", tint: tint, pointer: pointer, act: deck.toggleRepeat, scale: scale,
-                name: "Repeat")
+                tip: deck.track.loop ? "Turn repeat off" : "Turn repeat on", tint: tint, rest: rest, pointer: pointer,
+                act: deck.toggleRepeat, scale: scale, name: "Repeat")
         }
     }
 }
@@ -470,11 +488,11 @@ struct Scrubber: View {
             let shown = dragFraction.map { $0 * length } ?? played
             HStack(spacing: 6) {
                     Text(Clock.short(shown))
-                        .foregroundStyle(dragFraction == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(deck.swatch.lead))
+                        .foregroundStyle(dragFraction == nil ? deck.swatch.soft.opacity(0.85) : deck.swatch.lead)
                         .fixedSize()
                     bar(fraction)
                     Text("-" + Clock.short(max(0, length - shown)))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(deck.swatch.soft.opacity(0.7))
                         .fixedSize()
             }
             .font(.system(size: max(8.5, 10 * scale), weight: .medium).monospacedDigit())
@@ -495,11 +513,12 @@ struct Scrubber: View {
             let w = max(1, g.size.width)
             let h: CGFloat = (hot ? 6 : 4) * scale
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.16)).frame(height: h)
+                Capsule().fill(deck.swatch.soft.opacity(0.18)).frame(height: h)
                 Capsule()
                     .fill(LinearGradient(colors: [deck.swatch.lead, deck.swatch.echo], startPoint: .leading, endPoint: .trailing))
                     .frame(width: max(h, w * fraction), height: h)
-                Circle().fill(Color.white)
+                Circle().fill(deck.swatch.soft)
+                    .overlay(Circle().strokeBorder(deck.swatch.lead, lineWidth: 1.5))
                     .frame(width: 11, height: 11)
                     .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
                     .offset(x: w * fraction - 5.5)
@@ -597,12 +616,25 @@ struct FrostedGlass: NSViewRepresentable {
     func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
+/// True only for still images made by the layout checks, where the live glass cannot be drawn.
+struct StillRenderKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var stillRender: Bool {
+        get { self[StillRenderKey.self] }
+        set { self[StillRenderKey.self] = newValue }
+    }
+}
+
 struct Backdrop: View {
     let swatch: Swatch
+    @Environment(\.stillRender) private var still
 
     var body: some View {
         ZStack {
-            FrostedGlass()
+            if still { Color.black.opacity(0.3) } else { FrostedGlass() }
             swatch.ground.opacity(0.84)
             LinearGradient(colors: [swatch.lead.opacity(0.5), .clear], startPoint: .topLeading, endPoint: .center)
             EllipticalGradient(colors: [swatch.echo.opacity(0.4), .clear], center: .bottomTrailing,
@@ -1201,6 +1233,7 @@ struct CardMenu: View {
         }
         Toggle("Compact View", isOn: Binding(get: { prefs.compactView }, set: { hub.setCompact($0) }))
         Toggle("Sound Bars", isOn: Binding(get: { prefs.soundBars }, set: { prefs.soundBars = $0 }))
+        Toggle("Show Lyrics", isOn: Binding(get: { prefs.showLyrics }, set: { hub.setLyrics($0) }))
         Button(deck.appOpen ? "Show \(deck.source.appName)" : "Open \(deck.source.appName)") { deck.revealApp() }
         if deck.source == .spotify && !hub.account.isConnected && hub.account.status != .waiting {
             Button("Connect Spotify Account…") { hub.askToConnectSpotify() }

@@ -845,6 +845,61 @@ func checkWrapped() async {
     }
 }
 
+func checkLyrics() {
+    let lrc = """
+    [ar:Sample Artist]
+    [ti:Sample]
+    [00:12.50] First line
+    [00:15.00]
+    [00:15.50]
+    [00:17.25]<00:17.25> Second <00:18.00>line
+    [00:30.00][01:02.10] Chorus
+    [1:05.5] Short stamp
+    [bad] ignored
+    plain words without a stamp
+    [01:10.00]
+    """
+    let lines = LRC.parse(lrc)
+    expect(lines.map(\.text) == ["First line", "", "Second line", "Chorus", "Chorus", "Short stamp"],
+           "LRC keeps timed lines, folds repeated pauses and drops trailing pauses")
+    expect(lines.map(\.id) == Array(0..<lines.count), "LRC line ids are positions")
+    expect(abs(lines[0].time - 12.5) < 0.001 && abs(lines[4].time - 62.1) < 0.001 && abs(lines[5].time - 65.5) < 0.001,
+           "LRC stamps become seconds, including repeated and short stamps")
+    expect(abs((LRC.seconds("03:12:45") ?? 0) - 192.45) < 0.0001, "colon centiseconds read")
+    expect(LRC.seconds("ar:Someone") == nil && LRC.seconds("00:75.00") == nil && LRC.seconds("-1:00") == nil,
+           "metadata and impossible stamps rejected")
+    let song = SongLyrics(kind: .synced, lines: lines)
+    expect(song.lineIndex(at: 5) == nil, "no line before the first one starts")
+    expect(song.lineIndex(at: 12.5) == 0 && song.lineIndex(at: 16) == 1 && song.lineIndex(at: 17.3) == 2,
+           "current line follows the playback position")
+    expect(song.lineIndex(at: 500) == lines.count - 1, "last line stays lit to the end")
+    expect(SongLyrics(kind: .plain, lines: LRC.plain("a\n\n\nb\n")).lines.map(\.text) == ["a", "", "b"],
+           "plain lyrics fold blank runs")
+    expect(SongLyrics(kind: .plain, lines: LRC.plain("a")).lineIndex(at: 10) == nil, "plain lyrics never highlight a line")
+    expect(LyricsService.key(title: "Yellow - Remastered 2011", artist: "Coldplay") == LyricsService.key(title: "Yellow", artist: "coldplay"),
+           "lyrics cache ignores edition words and case")
+
+    typealias E = LyricsService.Entry
+    func entry(_ title: String, _ artist: String, _ length: Double, synced: String? = nil, plain: String? = nil) -> E {
+        E(trackName: title, artistName: artist, albumName: nil, duration: length, instrumental: false,
+          plainLyrics: plain, syncedLyrics: synced)
+    }
+    let hits = [entry("Other Song", "Sample", 200, synced: "[00:01.00] x"),
+                entry("Sample Song", "Sample Band", 260, synced: "[00:01.00] far"),
+                entry("Sample Song", "Sample Band", 201, plain: "only words"),
+                entry("Sample Song", "Sample Band", 203, synced: "[00:01.00] near")]
+    expect(LyricsService.pick(hits, title: "Sample Song", artist: "Sample Band", length: 200)?.syncedLyrics == "[00:01.00] near",
+           "search prefers synced lyrics for the same song and length")
+    expect(LyricsService.pick(Array(hits.prefix(3)), title: "Sample Song", artist: "Sample Band", length: 200)?.plainLyrics == "only words",
+           "search falls back to plain lyrics of the same length")
+    expect(LyricsService.pick(hits, title: "Missing", artist: "Sample Band", length: 200) == nil, "wrong songs are never shown")
+    expect(LyricsService.make(E(trackName: nil, artistName: nil, albumName: nil, duration: nil, instrumental: true,
+                                plainLyrics: nil, syncedLyrics: nil))?.kind == .instrumental, "instrumental tracks are labeled")
+    expect(LyricsService.make(entry("a", "b", 1, synced: "[00:01.00]", plain: "words"))?.kind == .plain,
+           "empty synced text falls back to plain words")
+}
+
+checkLyrics()
 await checkImportPersistence()
 await checkOngoingPersistence()
 await checkWrapped()

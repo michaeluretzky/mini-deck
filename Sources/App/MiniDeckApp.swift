@@ -68,6 +68,7 @@ final class Hub {
         started = true
         log.enabled = prefs.countPlays
         deck.choice = prefs.choice
+        deck.lyricsWanted = prefs.showLyrics
         deck.onTick = { [weak self] snap in
             guard let self else { return }
             self.log.tick(snap, gap: EnergyPolicy.listenGap(forInterval: self.deck.pollSeconds))
@@ -224,6 +225,12 @@ final class Hub {
             cardSizing.reset(compact: compact)
             prefs.compactView = compact
         }
+    }
+
+    func setLyrics(_ on: Bool) {
+        guard prefs.showLyrics != on else { return }
+        prefs.showLyrics = on
+        deck.lyricsWanted = on
     }
 
     func showHistory(source: HistorySource? = nil) {
@@ -388,6 +395,7 @@ enum PrefKey {
     static let spotifySpan = "minideck.spotifySpan"
     static let exportRequested = "minideck.exportRequested"
     static let hotKeys = "minideck.hotKeys"
+    static let showLyrics = "minideck.showLyrics"
 }
 
 @MainActor @Observable
@@ -419,6 +427,10 @@ final class Prefs {
     var hotKeys: Bool {
         didSet { UserDefaults.standard.set(hotKeys, forKey: PrefKey.hotKeys) }
     }
+    /// The synced lyrics panel in the full-size player.
+    var showLyrics: Bool {
+        didSet { UserDefaults.standard.set(showLyrics, forKey: PrefKey.showLyrics) }
+    }
     private(set) var openAtLogin: Bool
 
     init() {
@@ -432,6 +444,7 @@ final class Prefs {
         spotifySpan = store.string(forKey: PrefKey.spotifySpan).flatMap(SpotifyAccount.Span.init(rawValue:)) ?? .short
         exportRequested = store.bool(forKey: PrefKey.exportRequested)
         hotKeys = store.object(forKey: PrefKey.hotKeys) as? Bool ?? true
+        showLyrics = store.object(forKey: PrefKey.showLyrics) as? Bool ?? true
         openAtLogin = SMAppService.mainApp.status == .enabled
         if !store.bool(forKey: PrefKey.loginSeeded) {
             store.set(true, forKey: PrefKey.loginSeeded)
@@ -524,6 +537,8 @@ struct StatusMenu: View {
             .disabled(hub.prefs.notchMode)
         Toggle("Sound Bars", isOn: Binding(get: { hub.prefs.soundBars },
                                            set: { hub.prefs.soundBars = $0 }))
+        Toggle("Show Lyrics", isOn: Binding(get: { hub.prefs.showLyrics },
+                                            set: { hub.setLyrics($0) }))
         Menu("Keyboard Shortcuts") {
             Toggle("Use Keyboard Shortcuts", isOn: Binding(get: { hub.prefs.hotKeys },
                                                          set: { hub.setHotKeys($0) }))

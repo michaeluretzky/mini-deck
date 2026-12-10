@@ -11,6 +11,8 @@ final class CardSizing {
     /// Natural heights of the song rows and the playback strip beside the cover.
     var textHeight: CGFloat = 0
     var scrubHeight: CGFloat = 0
+    /// Height of the lyrics panel in the full-size player, or zero when it is hidden.
+    var lyricsHeight: CGFloat = 0
 
     func reset(compact: Bool) {
         playerHeight = compact ? Metrics.compactCover : Metrics.cover

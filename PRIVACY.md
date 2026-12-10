@@ -1,6 +1,6 @@
 # Mini Deck privacy policy
 
-Last updated: November 15, 2026
+Last updated: December 10, 2026
 
 Mini Deck is a music controller for macOS made by Michael Uretzky. This policy covers every version of Mini Deck.
 
@@ -30,6 +30,7 @@ Mini Deck sends data only to provide a feature you use:
 - **Spotify (optional):** if you connect your account, Mini Deck signs in with Spotify and requests your top items and recently played tracks. Access is read-only. See [Spotify's privacy policy](https://www.spotify.com/legal/privacy-policy/).
 - **Artist audience:** public monthly-listener counts are read from Spotify's public artist pages, without your account or cookies.
 - **Update check:** about once a day, Mini Deck asks GitHub for the version number of the latest public release. The request contains only the app's version. You can turn this off with Check for Updates Automatically in the menu bar.
+- **Lyrics:** while Show Lyrics is on, the song title, artist, album and song length are sent over HTTPS to [LRCLIB](https://lrclib.net), a free public lyrics library, to show the words. No personal information is included. Turn this off with Show Lyrics in the menu bar.
 - **Album and artist details:** artist, album and song names are sent over HTTPS to Apple's iTunes Search, MusicBrainz, Wikidata and Wikipedia to show cover art and short descriptions. No personal information is included.
 
 ## Your choices
