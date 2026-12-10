@@ -8,8 +8,6 @@ import SwiftUI
 struct LyricsPanel: View {
     let deck: Deck
     let pointer: Pointer
-    var open = true
-    var toggle: () -> Void = {}
 
     static let bodyHeight: CGFloat = 104
     /// Shows a line a moment early, so it is on screen as it is sung.
@@ -19,34 +17,21 @@ struct LyricsPanel: View {
     var body: some View {
         let sw = deck.swatch
         VStack(alignment: .leading, spacing: 6) {
-            Button(action: toggle) {
-                HStack(spacing: 6) {
-                    Image(systemName: "quote.bubble.fill")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(sw.lead)
-                    Heading(text: "Lyrics")
-                    Spacer(minLength: 0)
-                    if open, case .found(let words) = deck.lyrics, words.kind == .plain {
-                        Text("Not time-synced")
-                            .font(.system(size: 9, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(sw.soft.opacity(0.8))
-                        .rotationEffect(.degrees(open ? 180 : 0))
+            HStack(spacing: 6) {
+                Image(systemName: "quote.bubble.fill")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(sw.lead)
+                    .accessibilityHidden(true)
+                Heading(text: "Lyrics")
+                Spacer(minLength: 0)
+                if case .found(let words) = deck.lyrics, words.kind == .plain {
+                    Text("Not time-synced")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.secondary)
                 }
-                .contentShape(.rect)
             }
-            .buttonStyle(.plain)
-            .help(open ? "Hide lyrics" : "Show lyrics")
-            .accessibilityLabel(open ? "Hide lyrics" : "Show lyrics")
-            if open {
-                content(sw)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            }
+            content(sw)
         }
-        .clipped()
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -59,7 +44,7 @@ struct LyricsPanel: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(sw.lead.opacity(0.16), lineWidth: 1)
         )
-        .help(open ? "Lyrics from LRCLIB. Click a line to jump to it." : "Click to show lyrics")
+        .help("Lyrics from LRCLIB. Click a line to jump to it.")
         .animation(.easeInOut(duration: 0.2), value: deck.lyrics)
     }
 

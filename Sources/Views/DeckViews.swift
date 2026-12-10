@@ -64,7 +64,9 @@ struct DeckCard: View {
                     Group {
                         if deck.hasTrack {
                             NowPlayingColumn(deck: deck, pointer: pointer, spectrum: spectrum, prefs: prefs,
-                                             compact: prefs.compactView)
+                                             compact: prefs.compactView, lyricsOpen: prefs.lyricsOpen,
+                                             toggleLyrics: !prefs.compactView && prefs.showLyrics
+                                                 ? { hub.setLyricsOpen(!prefs.lyricsOpen) } : nil)
                         } else {
                             IdleColumn(deck: deck)
                         }
@@ -91,9 +93,9 @@ struct DeckCard: View {
             .background(GeometryReader { g in
                 Color.clear.onChange(of: g.size.height, initial: true) { _, height in hub.cardSizing.playerHeight = height }
             })
-            if !prefs.compactView && prefs.showLyrics && deck.hasTrack {
-                LyricsPanel(deck: deck, pointer: pointer, open: prefs.lyricsOpen,
-                            toggle: { hub.setLyricsOpen(!prefs.lyricsOpen) })
+            if !prefs.compactView && prefs.showLyrics && prefs.lyricsOpen && deck.hasTrack {
+                LyricsPanel(deck: deck, pointer: pointer)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                     .background(GeometryReader { g in
                         Color.clear.onChange(of: g.size.height, initial: true) { _, height in
                             if abs(hub.cardSizing.lyricsHeight - height) > 0.5 { hub.cardSizing.lyricsHeight = height }
@@ -210,7 +212,11 @@ struct NowPlayingColumn: View {
     let spectrum: Spectrum
     let prefs: Prefs
     var compact = false
+    var lyricsOpen = false
+    var toggleLyrics: (() -> Void)? = nil
     private var scale: CGFloat { compact ? 2.0 / 3.0 : 1 }
+    /// The full view puts the service logo and the lyrics button in their own column.
+    private var sideColumn: Bool { toggleLyrics != nil }
 
     /// Width of a row icon plus its gap, so other rows can line up with the text.
     static func textInset(compact: Bool) -> CGFloat {
@@ -220,6 +226,7 @@ struct NowPlayingColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10 * scale) {
+            HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 6 * scale) {
                 HStack(alignment: .top, spacing: 8 * scale) {
                     HStack(alignment: .firstTextBaseline, spacing: 8 * scale) {
@@ -242,7 +249,7 @@ struct NowPlayingColumn: View {
                             .accessibilityHidden(true)
                     }
                     }
-                    ServiceBadge(deck: deck, size: max(16, 22 * scale))
+                    if !sideColumn { ServiceBadge(deck: deck, size: max(16, 22 * scale)) }
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8 * scale) {
                     Image(systemName: "person.fill").foregroundStyle(deck.swatch.echo)
@@ -266,6 +273,13 @@ struct NowPlayingColumn: View {
                 .font(.system(size: compact ? 11.5 : 13.5, weight: .medium))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if let toggleLyrics {
+                VStack(spacing: 8) {
+                    ServiceBadge(deck: deck, size: 22)
+                    LyricsButton(open: lyricsOpen, tint: deck.swatch.lead, action: toggleLyrics)
+                }
+            }
+            }
             .padding(.bottom, 6 * scale)
             .id(deck.track.title + "\n" + deck.track.artist)
             .transition(.opacity)
@@ -277,6 +291,27 @@ struct NowPlayingColumn: View {
                 .zone(Zone.transport, pointer)
 
         }
+    }
+}
+
+/// Opens and closes the lyrics drop-down. Sits under the service logo.
+struct LyricsButton: View {
+    let open: Bool
+    let tint: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: open ? "quote.bubble.fill" : "quote.bubble")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(open ? tint : Color.white.opacity(0.75))
+                .frame(width: 24, height: 22)
+                .background(Circle().fill(Color.white.opacity(open ? 0.14 : 0.06)))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(open ? "Hide lyrics" : "Show lyrics")
+        .accessibilityLabel(open ? "Hide lyrics" : "Show lyrics")
     }
 }
 

@@ -41,7 +41,7 @@ To update by hand, quit Mini Deck, replace the app in Applications, and open it 
 
 - **Double-click** the player to switch between the full and compact views.
 - **Drag** it anywhere. **Scroll** over it to change the volume. **Right-click** for more options.
-- **Lyrics** drop down under the full-size player: click the lyrics icon to open or close them. They follow the song line by line. Click a line to jump to it. Turn them off with **Show Lyrics** (menu bar or right-click).
+- **Lyrics** drop down under the full-size player: click the lyrics button under the Spotify or Apple Music logo to open or close them. They follow the song line by line. Click a line to jump to it. Turn them off with **Show Lyrics** (menu bar or right-click).
 - **Show in Notch** (menu bar icon): the player moves into the camera notch. Point at the notch to open it.
 - **Listening History** (menu bar, or ⌘Y): your recent plays and top songs, artists and albums.
 
