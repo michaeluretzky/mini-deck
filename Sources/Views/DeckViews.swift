@@ -375,18 +375,25 @@ struct SnugText: View {
             label(.condensed).lineLimit(1).truncationMode(.tail)
         } else {
             let start = sizing.slideStarts[key] ?? .now
-            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !moving)) { context in
-                let shift = moving ? Self.offset(at: context.date.timeIntervalSince(start), travel: travel) : 0
-                label(.condensed)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .offset(x: -shift)
-                    .animation(.easeOut(duration: 0.4), value: moving)
-                    .frame(width: room, alignment: .leading)
-                    .clipped()
-                    .mask(Self.edgeFade(leading: shift > 0.5, trailing: shift < travel - 0.5))
-            }
-            .frame(width: room, alignment: .leading)
+            // A hidden one-line copy sets the row height and takes whatever width the row is given.
+            // The moving copy rides on top in an overlay, so it can never widen the row or the card.
+            label(.condensed)
+                .lineLimit(1)
+                .hidden()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .leading) {
+                    TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !moving)) { context in
+                        let shift = moving ? Self.offset(at: context.date.timeIntervalSince(start), travel: travel) : 0
+                        label(.condensed)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .offset(x: -shift)
+                            .animation(.easeOut(duration: 0.4), value: moving)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .mask(Self.edgeFade(leading: shift > 0.5, trailing: shift < travel - 0.5))
+                    }
+                }
+                .clipped()
         }
     }
 
