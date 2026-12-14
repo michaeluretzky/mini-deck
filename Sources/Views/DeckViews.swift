@@ -239,7 +239,7 @@ struct NowPlayingColumn: View {
                         .frame(width: 16 * scale)
                         .accessibilityHidden(true)
                     SnugText(text: deck.track.title, size: compact ? 14 : 17, weight: .bold, lines: 2,
-                             key: "title", sizing: sizing, moving: moving)
+                             key: compact ? "title-compact" : "title", sizing: sizing, moving: moving)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .help(deck.track.title)
                     if prefs.soundBars {
@@ -256,7 +256,7 @@ struct NowPlayingColumn: View {
                     Image(systemName: "person.fill").foregroundStyle(deck.swatch.echo)
                         .frame(width: 16 * scale).accessibilityHidden(true)
                     SnugText(text: deck.track.artist, size: compact ? 12 : 14.5, weight: .semibold,
-                             key: "artist", sizing: sizing, moving: moving)
+                             key: compact ? "artist-compact" : "artist", sizing: sizing, moving: moving)
                         .foregroundStyle(Color.white.opacity(0.86))
                         .help(deck.track.artist)
                 }
@@ -265,7 +265,7 @@ struct NowPlayingColumn: View {
                     Image(systemName: "opticaldisc").foregroundStyle(deck.swatch.echo)
                         .frame(width: 16 * scale).accessibilityHidden(true)
                     SnugText(text: deck.track.album, size: compact ? 11.5 : 13.5, weight: .medium,
-                             key: "album", sizing: sizing, moving: moving)
+                             key: compact ? "album-compact" : "album", sizing: sizing, moving: moving)
                         .foregroundStyle(Color.white.opacity(0.72))
                         .help(deck.track.album)
                 }
@@ -338,53 +338,77 @@ struct SnugText: View {
 
     var body: some View {
         let room = sizing.rooms[key] ?? 0
-        Group {
-            switch Self.fit(natural: natural, room: room, lines: lines) {
+        let fit = Self.fit(natural: natural, room: room, lines: lines)
+        ZStack(alignment: .topLeading) {
+            switch fit {
             case .one(let width):
-                label(width).lineLimit(1)
+                label(width).lineLimit(1).transition(.opacity)
             case .two(let width):
-                label(width).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                label(width).lineLimit(2).fixedSize(horizontal: false, vertical: true).transition(.opacity)
             case .slide:
-                slide(room: room)
+                slide(room: room).transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Stay hidden until the row is measured, so the first frame never shows the wrong fit.
+        .opacity(room > 0 || still ? 1 : 0)
+        .animation(.easeInOut(duration: 0.25), value: fit)
         .background(GeometryReader { g in
             Color.clear.onChange(of: g.size.width, initial: true) { _, width in
-                if abs((sizing.rooms[key] ?? 0) - width) > 0.5 { sizing.rooms[key] = width }
+                let width = (width * 2).rounded() / 2
+                if abs((sizing.rooms[key] ?? 0) - width) >= 1 { sizing.rooms[key] = width }
             }
         })
+        .onChange(of: text, initial: true) { sizing.slideStarts[key] = .now }
+        .onChange(of: moving) { _, now in if now { sizing.slideStarts[key] = .now } }
         .help(text)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text)
     }
 
-    /// Scrolls to the end of the name, waits, and scrolls back. Still when motion is off.
+    /// Scrolls to the end of the name, waits, and scrolls back. When paused it eases back
+    /// to the front and holds there; the same view stays on screen, so nothing jumps.
     @ViewBuilder
     private func slide(room: CGFloat) -> some View {
         let travel = max(0, natural(.condensed) - room)
-        if reduceMotion || still || !moving || travel < 1 {
+        if reduceMotion || still || travel < 1 {
             label(.condensed).lineLimit(1).truncationMode(.tail)
         } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+            let start = sizing.slideStarts[key] ?? .now
+            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !moving)) { context in
+                let shift = moving ? Self.offset(at: context.date.timeIntervalSince(start), travel: travel) : 0
                 label(.condensed)
                     .lineLimit(1)
                     .fixedSize()
-                    .offset(x: -Self.offset(at: context.date.timeIntervalSinceReferenceDate, travel: travel))
+                    .offset(x: -shift)
+                    .animation(.easeOut(duration: 0.4), value: moving)
+                    .frame(width: room, alignment: .leading)
+                    .clipped()
+                    .mask(Self.edgeFade(leading: shift > 0.5, trailing: shift < travel - 0.5))
             }
             .frame(width: room, alignment: .leading)
-            .clipped()
         }
     }
 
-    /// Wait 2.5 s, move at 26 pt/s, wait 2.5 s, move back.
+    /// Soft edges show the name continues past the side instead of a hard cut.
+    static func edgeFade(leading: Bool, trailing: Bool) -> some View {
+        LinearGradient(stops: [
+            .init(color: leading ? .clear : .black, location: 0),
+            .init(color: .black, location: 0.06),
+            .init(color: .black, location: 0.94),
+            .init(color: trailing ? .clear : .black, location: 1),
+        ], startPoint: .leading, endPoint: .trailing)
+    }
+
+    /// Wait 2.5 s, move at 26 pt/s with eased ends, wait 2.5 s, move back.
     static func offset(at time: Double, travel: CGFloat) -> CGFloat {
-        let pause = 2.5, move = Double(travel) / 26
-        let t = time.truncatingRemainder(dividingBy: 2 * (pause + move))
+        let pause = 2.5, move = max(0.6, Double(travel) / 26)
+        let t = max(0, time).truncatingRemainder(dividingBy: 2 * (pause + move))
+        func ease(_ x: Double) -> CGFloat { CGFloat(x * x * (3 - 2 * x)) }
         if t < pause { return 0 }
-        if t < pause + move { return CGFloat((t - pause) / move) * travel }
+        if t < pause + move { return ease((t - pause) / move) * travel }
         if t < 2 * pause + move { return travel }
-        return travel * (1 - CGFloat((t - 2 * pause - move) / move))
+        return travel * (1 - ease((t - 2 * pause - move) / move))
     }
 }
 

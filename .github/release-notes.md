@@ -1,3 +1,5 @@
+Version 1.7.3 makes long names move smoothly. Switching between the full and compact player no longer makes names jump, because each view keeps its own row width. A scrolling name always starts from the front, eases in and out, and fades softly at the edges. When you pause, it glides back to the start instead of snapping.
+
 A floating music controller for macOS that works with Spotify and Apple Music.
 
 Version 1.7.2 keeps the player the same height when names are long. A long song, artist or album name first uses slightly narrower letters to fit its row; song titles can also use a second line. If a name still does not fit, it scrolls slowly sideways while the song plays, so no part of it is cut off. With Reduce Motion on, it stays still, and you can point at it to see it in full.

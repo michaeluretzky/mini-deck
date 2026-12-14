@@ -14,7 +14,10 @@ final class CardSizing {
     /// Height of the lyrics panel in the full-size player, or zero when it is hidden.
     var lyricsHeight: CGFloat = 0
     /// Room each song name has across its row, measured by SnugText.
+    /// Keys carry the view size, so the compact and full players never share a width.
     var rooms: [String: CGFloat] = [:]
+    /// When each sliding name began its current scroll, so it always starts at the front.
+    var slideStarts: [String: Date] = [:]
 
     func reset(compact: Bool) {
         playerHeight = compact ? Metrics.compactCover : Metrics.cover
