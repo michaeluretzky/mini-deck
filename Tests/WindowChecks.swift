@@ -336,6 +336,22 @@ struct WindowChecks {
                 try png.write(to: folder.appendingPathComponent(String(format: "frame%02d.png", frameIndex)))
             }
         }
+        // A long sliding name must never widen its row, even after a stale, too-wide measurement.
+        do {
+            let sizing = CardSizing()
+            sizing.rooms["album"] = 420
+            let name = "A Very Long Sample Album Name That Keeps Going (Deluxe Anniversary Edition, Remastered With Bonus Tracks)"
+            let host = NSHostingView(rootView: HStack(spacing: 0) {
+                SnugText(text: name, size: 13.5, weight: .medium, key: "album", sizing: sizing, moving: true)
+                    .frame(width: 220)
+                Color.clear.frame(width: 30, height: 10)
+            }.environment(\.stillRender, false))
+            host.frame = NSRect(x: 0, y: 0, width: 250, height: 40)
+            for _ in 0..<6 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+            let room = sizing.rooms["album"] ?? 0
+            expect(room > 0 && room <= 220.5, "sliding name: row width settles to its frame (\(room))")
+            expect(host.fittingSize.width <= 250.5, "sliding name: does not widen its parent (\(host.fittingSize.width))")
+        }
         print("\(checks - failures)/\(checks) native window checks passed")
         if failures > 0 { exit(1) }
     }

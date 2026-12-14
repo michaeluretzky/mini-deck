@@ -1,3 +1,5 @@
+Version 1.7.4 fixes long song, artist and album names that pushed the player wider than its card. The Spotify or Apple Music logo, the lyrics button, the repeat button and the time left now always stay in view. A long name scrolls inside its own row and never changes the size of the card.
+
 Version 1.7.3 makes long names move smoothly. Switching between the full and compact player no longer makes names jump, because each view keeps its own row width. A scrolling name always starts from the front, eases in and out, and fades softly at the edges. When you pause, it glides back to the start instead of snapping.
 
 A floating music controller for macOS that works with Spotify and Apple Music.
