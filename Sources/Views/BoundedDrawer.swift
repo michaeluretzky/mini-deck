@@ -13,6 +13,8 @@ final class CardSizing {
     var scrubHeight: CGFloat = 0
     /// Height of the lyrics panel in the full-size player, or zero when it is hidden.
     var lyricsHeight: CGFloat = 0
+    /// Room each song name has across its row, measured by SnugText.
+    var rooms: [String: CGFloat] = [:]
 
     func reset(compact: Bool) {
         playerHeight = compact ? Metrics.compactCover : Metrics.cover

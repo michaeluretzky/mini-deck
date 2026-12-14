@@ -66,7 +66,8 @@ struct DeckCard: View {
                             NowPlayingColumn(deck: deck, pointer: pointer, spectrum: spectrum, prefs: prefs,
                                              compact: prefs.compactView, lyricsOpen: prefs.lyricsOpen,
                                              toggleLyrics: !prefs.compactView && prefs.showLyrics
-                                                 ? { hub.setLyricsOpen(!prefs.lyricsOpen) } : nil)
+                                                 ? { hub.setLyricsOpen(!prefs.lyricsOpen) } : nil,
+                                             sizing: hub.cardSizing)
                         } else {
                             IdleColumn(deck: deck)
                         }
@@ -214,6 +215,8 @@ struct NowPlayingColumn: View {
     var compact = false
     var lyricsOpen = false
     var toggleLyrics: (() -> Void)? = nil
+    let sizing: CardSizing
+    private var moving: Bool { deck.isPlaying && EnergyPolicy.animates(deck.energyContext) }
     private var scale: CGFloat { compact ? 2.0 / 3.0 : 1 }
     /// The full view puts the service logo and the lyrics button in their own column.
     private var sideColumn: Bool { toggleLyrics != nil }
@@ -235,10 +238,8 @@ struct NowPlayingColumn: View {
                         .foregroundStyle(deck.swatch.lead)
                         .frame(width: 16 * scale)
                         .accessibilityHidden(true)
-                    Text(deck.track.title)
-                        .font(.system(size: compact ? 14 : 17, weight: .bold))
-                        .lineLimit(nil)
-                        .fixedSize(horizontal: false, vertical: true)
+                    SnugText(text: deck.track.title, size: compact ? 14 : 17, weight: .bold, lines: 2,
+                             key: "title", sizing: sizing, moving: moving)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .help(deck.track.title)
                     if prefs.soundBars {
@@ -254,20 +255,18 @@ struct NowPlayingColumn: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8 * scale) {
                     Image(systemName: "person.fill").foregroundStyle(deck.swatch.echo)
                         .frame(width: 16 * scale).accessibilityHidden(true)
-                    Text(deck.track.artist)
+                    SnugText(text: deck.track.artist, size: compact ? 12 : 14.5, weight: .semibold,
+                             key: "artist", sizing: sizing, moving: moving)
                         .foregroundStyle(Color.white.opacity(0.86))
-                        .lineLimit(nil)
-                        .fixedSize(horizontal: false, vertical: true)
                         .help(deck.track.artist)
                 }
                 .font(.system(size: compact ? 12 : 14.5, weight: .semibold))
                 HStack(alignment: .firstTextBaseline, spacing: 8 * scale) {
                     Image(systemName: "opticaldisc").foregroundStyle(deck.swatch.echo)
                         .frame(width: 16 * scale).accessibilityHidden(true)
-                    Text(deck.track.album)
+                    SnugText(text: deck.track.album, size: compact ? 11.5 : 13.5, weight: .medium,
+                             key: "album", sizing: sizing, moving: moving)
                         .foregroundStyle(Color.white.opacity(0.72))
-                        .lineLimit(nil)
-                        .fixedSize(horizontal: false, vertical: true)
                         .help(deck.track.album)
                 }
                 .font(.system(size: compact ? 11.5 : 13.5, weight: .medium))
@@ -291,6 +290,101 @@ struct NowPlayingColumn: View {
                 .zone(Zone.transport, pointer)
 
         }
+    }
+}
+
+/// Fits a name across its row so the card keeps the same height.
+/// Order: one line, two lines (titles only), the same with slightly narrower letters,
+/// and last a slow sideways scroll so no part of the name is lost.
+struct SnugText: View {
+    let text: String
+    let size: CGFloat
+    let weight: NSFont.Weight
+    var lines = 1
+    let key: String
+    let sizing: CardSizing
+    var moving = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.stillRender) private var still
+
+    enum Fit: Equatable { case one(Font.Width), two(Font.Width), slide }
+
+    static func fit(natural: (Font.Width) -> CGFloat, room: CGFloat, lines: Int) -> Fit {
+        guard room > 0 else { return .one(.standard) }
+        for width in [Font.Width.standard, .condensed] {
+            if natural(width) <= room { return .one(width) }
+            if lines > 1, natural(width) <= room * 1.75 { return .two(width) }
+        }
+        return .slide
+    }
+
+    private var fontWeight: Font.Weight {
+        switch weight {
+        case .bold: .bold
+        case .semibold: .semibold
+        case .medium: .medium
+        default: .regular
+        }
+    }
+
+    private func natural(_ width: Font.Width) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: size, weight: weight, width: width == .condensed ? .condensed : .standard)
+        return ceil((text as NSString).size(withAttributes: [.font: font]).width) + 1
+    }
+
+    private func label(_ width: Font.Width) -> Text {
+        Text(text).font(.system(size: size, weight: fontWeight).width(width))
+    }
+
+    var body: some View {
+        let room = sizing.rooms[key] ?? 0
+        Group {
+            switch Self.fit(natural: natural, room: room, lines: lines) {
+            case .one(let width):
+                label(width).lineLimit(1)
+            case .two(let width):
+                label(width).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            case .slide:
+                slide(room: room)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(GeometryReader { g in
+            Color.clear.onChange(of: g.size.width, initial: true) { _, width in
+                if abs((sizing.rooms[key] ?? 0) - width) > 0.5 { sizing.rooms[key] = width }
+            }
+        })
+        .help(text)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+    }
+
+    /// Scrolls to the end of the name, waits, and scrolls back. Still when motion is off.
+    @ViewBuilder
+    private func slide(room: CGFloat) -> some View {
+        let travel = max(0, natural(.condensed) - room)
+        if reduceMotion || still || !moving || travel < 1 {
+            label(.condensed).lineLimit(1).truncationMode(.tail)
+        } else {
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                label(.condensed)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .offset(x: -Self.offset(at: context.date.timeIntervalSinceReferenceDate, travel: travel))
+            }
+            .frame(width: room, alignment: .leading)
+            .clipped()
+        }
+    }
+
+    /// Wait 2.5 s, move at 26 pt/s, wait 2.5 s, move back.
+    static func offset(at time: Double, travel: CGFloat) -> CGFloat {
+        let pause = 2.5, move = Double(travel) / 26
+        let t = time.truncatingRemainder(dividingBy: 2 * (pause + move))
+        if t < pause { return 0 }
+        if t < pause + move { return CGFloat((t - pause) / move) * travel }
+        if t < 2 * pause + move { return travel }
+        return travel * (1 - CGFloat((t - 2 * pause - move) / move))
     }
 }
 
